@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+}
+
+enum Platform {
+  ANDROID
+  WINDOWS
+  CROSS_PLATFORM
+}
+
+enum AppStatus {
+  DRAFT
+  PUBLISHED
+  COMING_SOON
+  ARCHIVED
+}
+
+enum FileType {
+  APK
+  EXE
+  MSI
+  ZIP
+}
+
+enum RoadmapStatus {
+  PLANNED
+  IN_PROGRESS
+  RELEASED
+}
+
+enum DownloadSource {
+  STORAGE
+  GITHUB
+}
+
+enum ThemePreference {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+model User {
+  id               String   @id @default(cuid())
+  email            String   @unique
+  name             String
+  passwordHash     String
+  role             Role     @default(ADMIN)
+  twoFactorEnabled Boolean  @default(false)
+  twoFactorSecret  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("users")
+}
+
+model App {
+  id               String    @id @default(cuid())
+  name             String
+  slug             String    @unique
+  shortDescription String
+  fullDescription  String    @db.Text
+  features         String[]  @default([])
+  platform         Platform
+  status           AppStatus @default(DRAFT)
+  tags             String[]  @default([])
+  iconUrl          String?
+  iconKey          String?
+  githubRepoUrl    String?
+  githubOwner      String?
+  githubRepo       String?
+  githubStars      Int       @default(0)
+  githubForks      Int       @default(0)
+  githubLatestTag  String?
+  githubSyncedAt   DateTime?
+  playStoreUrl     String?
+  privacyPolicyUrl String?
+  featured         Boolean   @default(false)
+  sortOrder        Int       @default(0)
+  downloadCount    Int       @default(0)
+  publishedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  versions       AppVersion[]
+  screenshots    Screenshot[]
+  roadmapItems   RoadmapItem[]
+  downloadEvents DownloadEvent[]
+
+  @@index([platform, status])
+  @@index([featured, status])
+  @@map("apps")
+}
+
+model AppVersion {
+  id               String    @id @default(cuid())
+  appId            String
+  versionName      String
+  versionCode      Int?
+  releaseNotes     String    @db.Text
+  isLatest         Boolean   @default(false)
+  isPublished      Boolean   @default(false)
+  githubReleaseId  BigInt?
+  githubReleaseUrl String?
+  githubSyncError  String?
+  releasedAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  app            App             @relation(fields: [appId], references: [id], onDelete: Cascade)
+  files          AppFile[]
+  downloadEvents DownloadEvent[]
+
+  @@unique([appId, versionName])
+  @@index([appId, isPublished, releasedAt(sort: Desc)])
+  @@map("app_versions")
+}
+
+model AppFile {
+  id                String   @id @default(cuid())
+  versionId         String
+  fileName          String
+  fileType          FileType
+  mimeType          String
+  sizeBytes         BigInt
+  sha256            String
+  storageKey        String   @unique
+  isPublic          Boolean  @default(false)
+  githubAssetId     BigInt?
+  githubDownloadUrl String?
+  downloadCount     Int      @default(0)
+  createdAt         DateTime @default(now())
+
+  version        AppVersion      @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  downloadEvents DownloadEvent[]
+
+  @@index([versionId])
+  @@map("files")
+}
+
+model Screenshot {
+  id         String   @id @default(cuid())
+  appId      String
+  url        String
+  storageKey String   @unique
+  altText    String
+  caption    String?
+  width      Int?
+  height     Int?
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  app App @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@index([appId, sortOrder])
+  @@map("screenshots")
+}
+
+model RoadmapItem {
+  id            String        @id @default(cuid())
+  appId         String?
+  title         String
+  description   String        @db.Text
+  platform      Platform
+  status        RoadmapStatus @default(PLANNED)
+  targetQuarter String?
+  sortOrder     Int           @default(0)
+  upvoteCount   Int           @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  app   App?          @relation(fields: [appId], references: [id], onDelete: SetNull)
+  votes RoadmapVote[]
+
+  @@index([status, sortOrder])
+  @@index([appId])
+  @@map("roadmap_items")
+}
+
+model RoadmapVote {
+  id            String   @id @default(cuid())
+  roadmapItemId String
+  voterHash     String
+  createdAt     DateTime @default(now())
+
+  roadmapItem RoadmapItem @relation(fields: [roadmapItemId], references: [id], onDelete: Cascade)
+
+  @@unique([roadmapItemId, voterHash])
+  @@map("roadmap_votes")
+}
+
+model Message {
+  id        String    @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  body      String    @db.Text
+  isRead    Boolean   @default(false)
+  isReplied Boolean   @default(false)
+  replyText String?   @db.Text
+  repliedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([isRead, createdAt(sort: Desc)])
+  @@map("messages")
+}
+
+model DownloadEvent {
+  id        String         @id @default(cuid())
+  appId     String
+  versionId String
+  fileId    String
+  source    DownloadSource
+  country   String?        @db.VarChar(2)
+  createdAt DateTime       @default(now())
+
+  app     App        @relation(fields: [appId], references: [id], onDelete: Cascade)
+  version AppVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  file    AppFile    @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([appId, createdAt])
+  @@index([createdAt])
+  @@map("download_events")
+}
+
+model SiteSetting {
+  id             String          @id @default("default")
+  siteName       String          @default("Sourabh Labs")
+  ownerName      String          @default("Sourabh Samaddar")
+  tagline        String          @default("Apps, built with care.")
+  bio            String          @db.Text
+  avatarUrl      String?
+  contactEmail   String
+  githubOrgUrl   String
+  socialLinks    Json            @default("{}")
+  seoTitle       String          @default("Sourabh Labs — Apps, built with care.")
+  seoDescription String
+  ogImageUrl     String?
+  defaultTheme   ThemePreference @default(SYSTEM)
+  updatedAt      DateTime        @updatedAt
+
+  @@map("settings")
+}
