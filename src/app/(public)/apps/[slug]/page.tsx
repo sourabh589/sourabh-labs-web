@@ -13,7 +13,11 @@ import {
 import { prisma } from "@/lib/prisma";
 import { resolveAppIcon, resolveLocalScreenshots } from "@/lib/local-assets";
 import { formatFileSize, parseAppPermissions } from "@/lib/app-permissions";
-import { getAppStatusBadgeClass, getAppStatusLabel, getPlatformLabel } from "@/lib/app-status";
+import {
+  getAppStatusBadgeClass,
+  getAppStatusLabel,
+  getPlatformLabel,
+} from "@/lib/app-status";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { ScreenshotCarousel } from "@/components/public/ScreenshotCarousel";
@@ -57,6 +61,12 @@ export default async function AppDetailPage({
   const displayVersion = latestVersion?.versionName || app.latestVersion || null;
   const displayFileSize =
     (latestFile ? formatFileSize(latestFile.sizeBytes) : "") || app.fileSizeLabel || null;
+  const downloadMeta = [
+    displayVersion ? `v${displayVersion}` : null,
+    displayFileSize,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const permissions = parseAppPermissions(app.permissions);
   const iconUrl = resolveAppIcon(app.slug, app.iconUrl);
   const localShots = resolveLocalScreenshots(app.slug, app.name);
@@ -90,7 +100,11 @@ export default async function AppDetailPage({
                 <span className="rounded-full bg-olive px-3 py-1 text-cream">
                   {getPlatformLabel(app.platform)}
                 </span>
-                <span className={`rounded-full px-3 py-1 font-bold ${getAppStatusBadgeClass(app.status)}`}>
+                <span
+                  className={`rounded-full px-3 py-1 font-bold ${getAppStatusBadgeClass(
+                    app.status
+                  )}`}
+                >
                   {getAppStatusLabel(app.status)}
                 </span>
                 {isReleased && displayVersion && (
@@ -145,8 +159,16 @@ export default async function AppDetailPage({
               {isReleased && latestFile ? (
                 <>
                   <a href={`/api/download/${latestFile.id}?source=storage`}>
-                    <GlassButton variant="cta" size="lg">
-                      <Download className="h-4 w-4" /> Download ({latestFile.fileType})
+                    <GlassButton variant="cta" size="lg" className="flex-col items-start sm:flex-row sm:items-center gap-1.5 sm:gap-2.5">
+                      <span className="inline-flex items-center gap-2">
+                        <Download className="h-4 w-4 shrink-0" />
+                        <span>Download {latestFile.fileType}</span>
+                      </span>
+                      {downloadMeta && (
+                        <span className="rounded-full bg-cream/20 px-2.5 py-0.5 font-mono text-xs font-semibold text-cream">
+                          {downloadMeta}
+                        </span>
+                      )}
                     </GlassButton>
                   </a>
                   {latestFile.githubDownloadUrl && (
@@ -163,8 +185,16 @@ export default async function AppDetailPage({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <GlassButton variant="cta" size="lg">
-                    <Download className="h-4 w-4" /> Download on GitHub
+                  <GlassButton variant="cta" size="lg" className="flex-col items-start sm:flex-row sm:items-center gap-1.5 sm:gap-2.5">
+                    <span className="inline-flex items-center gap-2">
+                      <Download className="h-4 w-4 shrink-0" />
+                      <span>Download</span>
+                    </span>
+                    {downloadMeta && (
+                      <span className="rounded-full bg-cream/20 px-2.5 py-0.5 font-mono text-xs font-semibold text-cream">
+                        {downloadMeta}
+                      </span>
+                    )}
                   </GlassButton>
                 </a>
               ) : (
@@ -374,15 +404,19 @@ export default async function AppDetailPage({
                     </p>
                     {ver.files.length > 0 && (
                       <div className="flex flex-wrap gap-2 pt-1">
-                        {ver.files.map((f) => (
-                          <a
-                            key={f.id}
-                            href={`/api/download/${f.id}?source=storage`}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-olive/15 px-3 py-1.5 text-xs font-bold text-olive"
-                          >
-                            <Download className="h-3.5 w-3.5" /> {f.fileName}
-                          </a>
-                        ))}
+                        {ver.files.map((f) => {
+                          const sizeLabel = formatFileSize(f.sizeBytes);
+                          return (
+                            <a
+                              key={f.id}
+                              href={`/api/download/${f.id}?source=storage`}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-olive/15 px-3 py-1.5 text-xs font-bold text-olive"
+                            >
+                              <Download className="h-3.5 w-3.5" /> {f.fileName}
+                              {sizeLabel ? ` · ${sizeLabel}` : ""}
+                            </a>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

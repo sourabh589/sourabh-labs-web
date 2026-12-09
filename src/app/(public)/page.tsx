@@ -2,7 +2,11 @@ import Link from "next/link";
 import { ArrowRight, Download, Github, Monitor, Smartphone, Sparkles, Star } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { resolveAppIcon, resolveProfilePhoto } from "@/lib/local-assets";
-import { getAppStatusBadgeClass, getAppStatusLabel, getPlatformLabel } from "@/lib/app-status";
+import {
+  getAppStatusBadgeClass,
+  getAppStatusLabel,
+  getPlatformLabel,
+} from "@/lib/app-status";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
 import {
@@ -37,7 +41,7 @@ export default async function HomePage() {
 
   const visibleStats = [
     { label: "Apps Released", value: releasedApps, suffix: "" },
-    ...(upcomingApps > 0 ? [{ label: "In Development", value: upcomingApps, suffix: "" }] : []),
+    { label: "In Development", value: upcomingApps, suffix: "" },
     ...(totalDownloads > 0
       ? [{ label: "Total Downloads", value: totalDownloads, suffix: "+" }]
       : []),
@@ -106,28 +110,25 @@ export default async function HomePage() {
         </section>
       </HeroParallax>
 
-      <ScrollReveal>
-        <section
-          className={`grid gap-4 ${
-            visibleStats.length === 2
-              ? "sm:grid-cols-2"
-              : visibleStats.length >= 3
-              ? "sm:grid-cols-3"
-              : "sm:grid-cols-1"
-          }`}
-        >
-          {visibleStats.map((stat, idx) => (
-            <ScrollReveal key={stat.label} delay={idx * 0.08}>
-              <GlassCard className="p-6 text-center">
-                <p className="font-display text-4xl font-bold text-olive">
-                  <CountUp value={stat.value} suffix={stat.suffix} />
-                </p>
-                <p className="mt-1 text-sm font-semibold text-forest/85">{stat.label}</p>
-              </GlassCard>
-            </ScrollReveal>
-          ))}
-        </section>
-      </ScrollReveal>
+      <section
+        aria-label="Portfolio statistics"
+        className={`grid gap-4 ${
+          visibleStats.length === 2
+            ? "sm:grid-cols-2"
+            : visibleStats.length === 3
+            ? "sm:grid-cols-3"
+            : "sm:grid-cols-2 lg:grid-cols-4"
+        }`}
+      >
+        {visibleStats.map((stat) => (
+          <GlassCard key={stat.label} className="p-6 text-center">
+            <p className="font-display text-4xl font-bold text-olive">
+              <CountUp value={stat.value} suffix={stat.suffix} />
+            </p>
+            <p className="mt-1 text-sm font-semibold text-forest/85">{stat.label}</p>
+          </GlassCard>
+        ))}
+      </section>
 
       <section className="space-y-6">
         <ScrollReveal>
@@ -155,7 +156,11 @@ export default async function HomePage() {
                       <span className="rounded-full bg-olive px-3 py-1 text-xs font-semibold text-cream">
                         {getPlatformLabel(app.platform)}
                       </span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${getAppStatusBadgeClass(app.status)}`}>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${getAppStatusBadgeClass(
+                          app.status
+                        )}`}
+                      >
                         {getAppStatusLabel(app.status)}
                       </span>
                     </div>

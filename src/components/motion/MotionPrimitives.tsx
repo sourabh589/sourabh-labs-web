@@ -86,7 +86,7 @@ export function HeroParallax({
 export function CountUp({
   value,
   suffix = "",
-  duration = 1.2,
+  duration = 0.8,
 }: {
   value: number;
   suffix?: string;
@@ -95,22 +95,30 @@ export function CountUp({
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.2 });
   const prefersReduced = useReducedMotion();
-  const [display, setDisplay] = useState(0);
+  // Initialize with the real server-rendered value so SSR HTML always shows exact counts before JS loads.
+  const [display, setDisplay] = useState(value);
+  const prevValueRef = useRef(value);
 
   useEffect(() => {
-    if (!inView) return;
-    if (prefersReduced) {
+    if (!inView || prefersReduced || prevValueRef.current === value) {
       setDisplay(value);
+      prevValueRef.current = value;
       return;
     }
+
+    const from = prevValueRef.current;
     const start = performance.now();
     let rafId = 0;
 
     const tick = (now: number) => {
       const progress = Math.min((now - start) / (duration * 1000), 1);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(eased * value));
-      if (progress < 1) rafId = requestAnimationFrame(tick);
+      setDisplay(Math.round(from + (value - from) * eased));
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        prevValueRef.current = value;
+      }
     };
 
     rafId = requestAnimationFrame(tick);
