@@ -13,6 +13,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { resolveAppIcon, resolveLocalScreenshots } from "@/lib/local-assets";
 import { formatFileSize, parseAppPermissions } from "@/lib/app-permissions";
+import { getAppStatusBadgeClass, getAppStatusLabel, getPlatformLabel } from "@/lib/app-status";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { ScreenshotCarousel } from "@/components/public/ScreenshotCarousel";
@@ -87,10 +88,10 @@ export default async function AppDetailPage({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <span className="rounded-full bg-olive px-3 py-1 text-cream">
-                  {app.platform}
+                  {getPlatformLabel(app.platform)}
                 </span>
-                <span className="rounded-full bg-forest/12 px-3 py-1 text-forest">
-                  {isReleased ? "RELEASED" : app.status.replace("_", " ")}
+                <span className={`rounded-full px-3 py-1 font-bold ${getAppStatusBadgeClass(app.status)}`}>
+                  {getAppStatusLabel(app.status)}
                 </span>
                 {isReleased && displayVersion && (
                   <span className="rounded-full border border-forest/20 px-3 py-1 font-mono text-forest">

@@ -5,6 +5,11 @@ import Link from "next/link";
 import { Download, Search, Smartphone, Monitor } from "lucide-react";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { ScrollReveal } from "@/components/motion/MotionPrimitives";
+import {
+  getAppStatusBadgeClass,
+  getAppStatusLabel,
+  getPlatformLabel,
+} from "@/lib/app-status";
 
 export interface AppSummary {
   id: string;
@@ -79,10 +84,14 @@ export function AppsCatalog({ apps }: { apps: AppSummary[] }) {
               <GlassCard interactive className="flex h-full flex-col p-6">
                 <div className="flex items-center justify-between gap-2 text-xs font-semibold">
                   <span className="rounded-full bg-olive text-cream px-3 py-1">
-                    {app.platform}
+                    {getPlatformLabel(app.platform)}
                   </span>
-                  <span className="text-forest/80">
-                    {app.status === "PUBLISHED" ? "RELEASED" : app.status.replace("_", " ")}
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${getAppStatusBadgeClass(
+                      app.status
+                    )}`}
+                  >
+                    {getAppStatusLabel(app.status)}
                   </span>
                 </div>
 
