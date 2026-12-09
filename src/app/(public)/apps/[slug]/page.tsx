@@ -1,8 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Download, GitFork, Github, Monitor, Shield, Smartphone, Star } from "lucide-react";
+import {
+  Download,
+  GitFork,
+  Github,
+  Monitor,
+  Shield,
+  ShieldCheck,
+  Smartphone,
+  Star,
+} from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { resolveAppIcon, resolveLocalScreenshots } from "@/lib/local-assets";
+import { formatFileSize, parseAppPermissions } from "@/lib/app-permissions";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { ScreenshotCarousel } from "@/components/public/ScreenshotCarousel";
@@ -43,6 +53,10 @@ export default async function AppDetailPage({
 
   const latestVersion = app.versions[0];
   const latestFile = latestVersion?.files[0];
+  const displayVersion = latestVersion?.versionName || app.latestVersion || null;
+  const displayFileSize =
+    (latestFile ? formatFileSize(latestFile.sizeBytes) : "") || app.fileSizeLabel || null;
+  const permissions = parseAppPermissions(app.permissions);
   const iconUrl = resolveAppIcon(app.slug, app.iconUrl);
   const localShots = resolveLocalScreenshots(app.slug, app.name);
   const allScreenshots =
@@ -53,9 +67,10 @@ export default async function AppDetailPage({
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: app.name,
-    operatingSystem: app.platform === "ANDROID" ? "Android" : "Windows",
+    operatingSystem:
+      app.minOsVersion || (app.platform === "ANDROID" ? "Android" : "Windows"),
     applicationCategory: "UtilitiesApplication",
-    softwareVersion: isReleased ? latestVersion?.versionName ?? "1.0.0" : "Upcoming",
+    softwareVersion: isReleased ? displayVersion ?? "1.0.0" : "Upcoming",
     author: { "@type": "Person", name: "Sourabh Samaddar" },
   };
 
@@ -77,9 +92,19 @@ export default async function AppDetailPage({
                 <span className="rounded-full bg-forest/12 px-3 py-1 text-forest">
                   {isReleased ? "RELEASED" : app.status.replace("_", " ")}
                 </span>
-                {isReleased && latestVersion && (
+                {isReleased && displayVersion && (
                   <span className="rounded-full border border-forest/20 px-3 py-1 font-mono text-forest">
-                    v{latestVersion.versionName}
+                    v{displayVersion}
+                  </span>
+                )}
+                {app.minOsVersion && (
+                  <span className="rounded-full border border-olive/25 bg-olive/10 px-3 py-1 text-forest">
+                    {app.minOsVersion}
+                  </span>
+                )}
+                {displayFileSize && (
+                  <span className="rounded-full border border-forest/15 px-3 py-1 font-mono text-forest/85">
+                    {displayFileSize}
                   </span>
                 )}
                 {app.downloadCount > 0 && (
@@ -186,6 +211,34 @@ export default async function AppDetailPage({
         </ScrollReveal>
 
         <div className="space-y-5">
+          {(displayVersion || app.minOsVersion || displayFileSize) && (
+            <ScrollReveal delay={0.04}>
+              <GlassCard className="p-6 space-y-3">
+                <h3 className="font-display text-lg font-bold text-forest">App Info</h3>
+                <dl className="space-y-2 text-sm">
+                  {displayVersion && (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-forest/75">Version</dt>
+                      <dd className="font-mono font-semibold text-forest">v{displayVersion}</dd>
+                    </div>
+                  )}
+                  {app.minOsVersion && (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-forest/75">Minimum OS</dt>
+                      <dd className="font-semibold text-forest">{app.minOsVersion}</dd>
+                    </div>
+                  )}
+                  {displayFileSize && (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-forest/75">File Size</dt>
+                      <dd className="font-mono font-semibold text-forest">{displayFileSize}</dd>
+                    </div>
+                  )}
+                </dl>
+              </GlassCard>
+            </ScrollReveal>
+          )}
+
           {app.githubRepoUrl && (
             <ScrollReveal delay={0.08}>
               <GlassCard className="p-6 space-y-3">
@@ -224,7 +277,10 @@ export default async function AppDetailPage({
                 <span className="inline-flex items-center gap-2 text-sm font-semibold text-forest">
                   <Shield className="h-4 w-4 text-olive" /> Privacy Policy
                 </span>
-                <a href={app.privacyPolicyUrl} className="text-xs font-bold text-olive link-underline">
+                <a
+                  href={app.privacyPolicyUrl}
+                  className="text-xs font-bold text-olive link-underline"
+                >
                   Read →
                 </a>
               </GlassCard>
@@ -233,6 +289,49 @@ export default async function AppDetailPage({
         </div>
       </div>
 
+      {permissions.length > 0 && (
+        <ScrollReveal>
+          <GlassCard className="p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-display text-2xl font-bold text-forest">
+                <ShieldCheck className="h-6 w-6 text-olive" />
+                Permissions
+              </h2>
+              <span className="text-xs font-semibold text-forest/75">
+                {permissions.length} permission{permissions.length === 1 ? "" : "s"} declared
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {permissions.map((perm) => (
+                <div
+                  key={perm.name}
+                  className="rounded-2xl border border-forest/15 bg-cream/60 p-4 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-forest break-all">
+                      {perm.name}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        perm.required
+                          ? "bg-burnt/15 text-burnt-700"
+                          : "bg-olive/15 text-olive"
+                      }`}
+                    >
+                      {perm.required ? "Required" : "Optional"}
+                    </span>
+                  </div>
+                  {perm.reason && (
+                    <p className="text-sm leading-relaxed text-forest/85">{perm.reason}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </GlassCard>
+        </ScrollReveal>
+      )}
+
       {isReleased && (
         <ScrollReveal>
           <GlassCard className="p-6 space-y-5">
@@ -240,7 +339,20 @@ export default async function AppDetailPage({
               Release Notes &amp; Version History
             </h2>
             {app.versions.length === 0 ? (
-              <p className="text-sm text-forest/80">No published release notes yet.</p>
+              app.latestChangelog ? (
+                <div className="rounded-2xl border border-forest/15 p-4 space-y-2">
+                  {displayVersion && (
+                    <span className="font-mono text-sm font-bold text-forest">
+                      v{displayVersion}
+                    </span>
+                  )}
+                  <p className="whitespace-pre-line text-sm text-forest/85">
+                    {app.latestChangelog}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-forest/80">No published release notes yet.</p>
+              )
             ) : (
               <div className="space-y-4">
                 {app.versions.map((ver) => (

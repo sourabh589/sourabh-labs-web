@@ -75,6 +75,11 @@ model App {
   tags             String[]  @default([])
   iconUrl          String?
   iconKey          String?
+  latestVersion    String?
+  latestChangelog  String?   @db.Text
+  minOsVersion     String?
+  fileSizeLabel    String?
+  permissions      Json      @default("[]")
   githubRepoUrl    String?
   githubOwner      String?
   githubRepo       String?

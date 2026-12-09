@@ -1,22 +1,35 @@
-﻿import type { AppStatus, Platform } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import type { AppStatus, Platform } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { appSchema } from "@/lib/validations/schemas";
 import { parseGitHubRepo } from "@/lib/github";
 
+const VALID_PLATFORMS = new Set<Platform>(["ANDROID", "WINDOWS", "CROSS_PLATFORM"]);
+const VALID_STATUSES = new Set<AppStatus>(["DRAFT", "PUBLISHED", "COMING_SOON", "ARCHIVED"]);
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const platform = searchParams.get("platform");
-  const status = searchParams.get("status");
+  const platformParam = searchParams.get("platform");
+  const statusParam = searchParams.get("status");
   const includeDrafts =
     searchParams.get("admin") === "true" && Boolean(await requireAdmin());
 
+  const platform =
+    platformParam && VALID_PLATFORMS.has(platformParam as Platform)
+      ? (platformParam as Platform)
+      : undefined;
+  const status =
+    statusParam && VALID_STATUSES.has(statusParam as AppStatus)
+      ? (statusParam as AppStatus)
+      : undefined;
+
   const apps = await prisma.app.findMany({
     where: {
-      ...(platform && platform !== "ALL" ? { platform: platform as Platform } : {}),
-      ...(status && status !== "ALL"
-        ? { status: status as AppStatus }
+      ...(platform ? { platform } : {}),
+      ...(status
+        ? { status }
         : includeDrafts
         ? {}
         : { status: { in: ["PUBLISHED", "COMING_SOON"] } }),
@@ -52,6 +65,11 @@ export async function POST(req: NextRequest) {
     data: {
       ...parsed.data,
       iconUrl: parsed.data.iconUrl || null,
+      latestVersion: parsed.data.latestVersion || null,
+      latestChangelog: parsed.data.latestChangelog || null,
+      minOsVersion: parsed.data.minOsVersion || null,
+      fileSizeLabel: parsed.data.fileSizeLabel || null,
+      permissions: parsed.data.permissions,
       githubRepoUrl: parsed.data.githubRepoUrl || null,
       playStoreUrl: parsed.data.playStoreUrl || null,
       privacyPolicyUrl: parsed.data.privacyPolicyUrl || null,
@@ -61,6 +79,13 @@ export async function POST(req: NextRequest) {
     },
   });
 
+  try {
+    revalidatePath("/");
+    revalidatePath("/apps");
+    revalidatePath(`/apps/${app.slug}`);
+  } catch {
+    // ignore outside request cache context
+  }
+
   return NextResponse.json({ app }, { status: 201 });
 }
-

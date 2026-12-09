@@ -1,24 +1,53 @@
 import { z } from "zod";
 import { MAX_WINDOWS_INSTALLER_BYTES } from "@/lib/upload-rules";
 
+const imageUrlOrDataUri = z
+  .string()
+  .max(3_000_000, "Image payload is too large (max 2 MB).")
+  .refine(
+    (val) =>
+      val === "" ||
+      val.startsWith("https://") ||
+      val.startsWith("http://") ||
+      val.startsWith("/") ||
+      /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(val),
+    "Must be a valid image URL or uploaded JPG/PNG/WebP image"
+  );
+
+export const appPermissionSchema = z.object({
+  name: z.string().trim().min(2, "Permission name is required").max(120),
+  reason: z.string().trim().min(3, "Reason is required").max(300),
+  required: z.boolean().default(true),
+});
+
 export const appSchema = z.object({
-  name: z.string().min(2).max(80),
+  name: z.string().trim().min(2).max(80),
   slug: z
     .string()
+    .trim()
     .min(2)
     .max(80)
     .regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers, and hyphens only"),
-  shortDescription: z.string().min(10).max(220),
-  fullDescription: z.string().min(20).max(12000),
-  features: z.array(z.string().min(2).max(140)).default([]),
+  shortDescription: z.string().trim().min(10).max(220),
+  fullDescription: z.string().trim().min(20).max(12000),
+  features: z.array(z.string().trim().min(2).max(140)).default([]),
   platform: z.enum(["ANDROID", "WINDOWS", "CROSS_PLATFORM"]),
   status: z.enum(["DRAFT", "PUBLISHED", "COMING_SOON", "ARCHIVED"]),
-  tags: z.array(z.string().min(1).max(32)).default([]),
-  iconUrl: z.string().url().optional().or(z.literal("")),
+  tags: z.array(z.string().trim().min(1).max(32)).default([]),
+  iconUrl: imageUrlOrDataUri.optional().or(z.literal("")),
+  latestVersion: z.string().trim().max(40).optional().or(z.literal("")),
+  latestChangelog: z.string().trim().max(10000).optional().or(z.literal("")),
+  minOsVersion: z.string().trim().max(60).optional().or(z.literal("")),
+  fileSizeLabel: z.string().trim().max(40).optional().or(z.literal("")),
+  permissions: z.array(appPermissionSchema).max(40).default([]),
   githubRepoUrl: z.string().url().optional().or(z.literal("")),
   playStoreUrl: z.string().url().optional().or(z.literal("")),
   privacyPolicyUrl: z.string().url().optional().or(z.literal("")),
   featured: z.boolean().default(false),
+});
+
+export const screenshotReorderSchema = z.object({
+  orderedIds: z.array(z.string().cuid()).min(1).max(8),
 });
 
 export const presignSchema = z.object({
