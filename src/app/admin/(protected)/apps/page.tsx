@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { requireAdminOrRedirect } from "@/lib/auth";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
 
 export default async function AdminAppsPage() {
+  await requireAdminOrRedirect();
+
   const apps = await prisma.app.findMany({ orderBy: { updatedAt: "desc" } });
 
   return (

@@ -1,7 +1,10 @@
 import { prisma } from "@/lib/prisma";
+import { requireAdminOrRedirect } from "@/lib/auth";
 import { SettingsForm } from "@/components/admin/SettingsForm";
 
 export default async function AdminSettingsPage() {
+  await requireAdminOrRedirect();
+
   const settings = await prisma.siteSetting.findUnique({ where: { id: "default" } });
 
   return (

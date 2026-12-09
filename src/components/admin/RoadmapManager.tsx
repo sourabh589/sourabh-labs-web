@@ -1,10 +1,11 @@
-﻿"use client";
+"use client";
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
+import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 
 interface Item {
   id: string;
@@ -24,6 +25,8 @@ export function RoadmapManager({ initialItems }: { initialItems: Item[] }) {
   const [platform, setPlatform] = useState<"ANDROID" | "WINDOWS" | "CROSS_PLATFORM">("WINDOWS");
   const [status, setStatus] = useState<"PLANNED" | "IN_PROGRESS" | "RELEASED">("PLANNED");
   const [targetQuarter, setTargetQuarter] = useState("Q2 2027");
+  const [pendingDelete, setPendingDelete] = useState<Item | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
@@ -51,9 +54,16 @@ export function RoadmapManager({ initialItems }: { initialItems: Item[] }) {
     }
   }
 
-  async function removeItem(id: string) {
-    const res = await fetch(`/api/roadmap/${id}`, { method: "DELETE" });
-    if (res.ok) setItems((prev) => prev.filter((i) => i.id !== id));
+  async function confirmRemoveItem() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    const res = await fetch(`/api/roadmap/${pendingDelete.id}`, { method: "DELETE" });
+    setDeleting(false);
+    if (res.ok) {
+      setItems((prev) => prev.filter((i) => i.id !== pendingDelete.id));
+      setPendingDelete(null);
+      router.refresh();
+    }
   }
 
   return (
@@ -101,7 +111,7 @@ export function RoadmapManager({ initialItems }: { initialItems: Item[] }) {
               </select>
               <button
                 type="button"
-                onClick={() => removeItem(item.id)}
+                onClick={() => setPendingDelete(item)}
                 aria-label="Delete item"
                 className="rounded-xl p-2 text-burnt-700 hover:bg-burnt/15"
               >
@@ -111,7 +121,16 @@ export function RoadmapManager({ initialItems }: { initialItems: Item[] }) {
           </GlassCard>
         ))}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete Roadmap Milestone?"
+        description={`Are you sure you want to permanently delete "${pendingDelete?.title ?? ""}"? Its upvote history will also be removed.`}
+        confirmLabel="Delete Milestone"
+        loading={deleting}
+        onConfirm={confirmRemoveItem}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }
-

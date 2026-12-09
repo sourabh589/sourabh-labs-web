@@ -6,6 +6,13 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
+export {
+  ALLOWED_IMAGE_MIME_TYPES as ALLOWED_IMAGE_TYPES,
+  RELEASE_UPLOAD_RULES,
+  validateImageUpload,
+  validateReleaseUpload,
+} from "@/lib/upload-rules";
+
 export const r2 = new S3Client({
   region: "auto",
   endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
@@ -17,19 +24,13 @@ export const r2 = new S3Client({
 
 const BUCKET = process.env.R2_BUCKET_NAME || "sourabh-labs-releases";
 
-export const ALLOWED_BINARY_TYPES: Record<string, { ext: string; maxBytes: number }> = {
-  "application/vnd.android.package-archive": { ext: "APK", maxBytes: 250 * 1024 * 1024 },
-  "application/x-msdownload": { ext: "EXE", maxBytes: 500 * 1024 * 1024 },
-  "application/x-msi": { ext: "MSI", maxBytes: 500 * 1024 * 1024 },
-  "application/zip": { ext: "ZIP", maxBytes: 500 * 1024 * 1024 },
-  "application/octet-stream": { ext: "EXE", maxBytes: 500 * 1024 * 1024 },
-};
-
-export const ALLOWED_IMAGE_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-]);
+export function isR2Configured(): boolean {
+  return Boolean(
+    process.env.R2_ACCOUNT_ID &&
+      process.env.R2_ACCESS_KEY_ID &&
+      process.env.R2_SECRET_ACCESS_KEY
+  );
+}
 
 export async function createSignedUploadUrl(params: {
   key: string;

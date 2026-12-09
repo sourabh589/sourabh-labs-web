@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MailOpen, Send, Trash2 } from "lucide-react";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
+import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 
 interface Msg {
   id: string;
@@ -20,6 +21,8 @@ export function MessagesInbox({ initialMessages }: { initialMessages: Msg[] }) {
   const [messages, setMessages] = useState(initialMessages);
   const [replyingId, setReplyingId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Msg | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function markRead(id: string) {
     const res = await fetch(`/api/messages/${id}`, {
@@ -45,9 +48,15 @@ export function MessagesInbox({ initialMessages }: { initialMessages: Msg[] }) {
     }
   }
 
-  async function removeMsg(id: string) {
-    const res = await fetch(`/api/messages/${id}`, { method: "DELETE" });
-    if (res.ok) setMessages((prev) => prev.filter((m) => m.id !== id));
+  async function confirmRemoveMsg() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    const res = await fetch(`/api/messages/${pendingDelete.id}`, { method: "DELETE" });
+    setDeleting(false);
+    if (res.ok) {
+      setMessages((prev) => prev.filter((m) => m.id !== pendingDelete.id));
+      setPendingDelete(null);
+    }
   }
 
   return (
@@ -75,7 +84,7 @@ export function MessagesInbox({ initialMessages }: { initialMessages: Msg[] }) {
                 </GlassButton>
                 <button
                   type="button"
-                  onClick={() => removeMsg(m.id)}
+                  onClick={() => setPendingDelete(m)}
                   aria-label="Delete message"
                   className="rounded-xl p-2 text-burnt-700 hover:bg-burnt/15"
                 >
@@ -106,6 +115,16 @@ export function MessagesInbox({ initialMessages }: { initialMessages: Msg[] }) {
           </GlassCard>
         ))
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete Message?"
+        description={`Are you sure you want to permanently delete "${pendingDelete?.subject ?? ""}" from ${pendingDelete?.name ?? ""}?`}
+        confirmLabel="Delete Message"
+        loading={deleting}
+        onConfirm={confirmRemoveMsg}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

@@ -1,10 +1,12 @@
-﻿"use client";
+"use client";
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassToggle } from "@/components/glass/GlassToggle";
+import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 
 interface AppFormProps {
   initial?: {
@@ -40,6 +42,8 @@ export function AppForm({ initial }: AppFormProps) {
   const [featured, setFeatured] = useState(initial?.featured ?? false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -81,6 +85,21 @@ export function AppForm({ initial }: AppFormProps) {
     }
   }
 
+  async function handleDeleteApp() {
+    if (!initial) return;
+    setDeleting(true);
+    const res = await fetch(`/api/apps/${initial.id}`, { method: "DELETE" });
+    setDeleting(false);
+    if (res.ok) {
+      setConfirmDeleteOpen(false);
+      router.push("/admin/apps");
+      router.refresh();
+    } else {
+      setConfirmDeleteOpen(false);
+      setFeedback("Could not delete app. Please try again.");
+    }
+  }
+
   return (
     <GlassCard className="p-6">
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -101,7 +120,7 @@ export function AppForm({ initial }: AppFormProps) {
             <option value="ARCHIVED">Archived</option>
           </select>
         </div>
-        <input required value={shortDescription} onChange={(e) => setShortDescription(e.target.value)} placeholder="Short description (1â€“2 sentences)" className="glass-input" />
+        <input required value={shortDescription} onChange={(e) => setShortDescription(e.target.value)} placeholder="Short description (1–2 sentences)" className="glass-input" />
         <textarea required rows={5} value={fullDescription} onChange={(e) => setFullDescription(e.target.value)} placeholder="Full app description" className="glass-input" />
         <textarea rows={4} value={featuresText} onChange={(e) => setFeaturesText(e.target.value)} placeholder="Features (one per line)" className="glass-input" />
         <input value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder="Tags (comma-separated)" className="glass-input" />
@@ -112,11 +131,33 @@ export function AppForm({ initial }: AppFormProps) {
         </div>
         <GlassToggle checked={featured} onChange={setFeatured} label="Feature on Home page" />
         {feedback && <p className="text-sm font-semibold text-olive">{feedback}</p>}
-        <GlassButton type="submit" variant="primary" disabled={saving}>
-          {saving ? "Saving..." : initial ? "Save Changes" : "Create App"}
-        </GlassButton>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <GlassButton type="submit" variant="primary" disabled={saving}>
+            {saving ? "Saving..." : initial ? "Save Changes" : "Create App"}
+          </GlassButton>
+          {initial && (
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="inline-flex items-center gap-2 rounded-2xl border border-burnt/35 bg-burnt/10 px-4 py-2.5 text-sm font-semibold text-burnt-700 hover:bg-burnt/20 transition-colors"
+            >
+              <Trash2 className="h-4 w-4" /> Delete App
+            </button>
+          )}
+        </div>
       </form>
+
+      {initial && (
+        <ConfirmDialog
+          open={confirmDeleteOpen}
+          title={`Delete ${initial.name}?`}
+          description={`This will permanently delete "${initial.name}" along with all of its release versions, files, screenshots, and download logs. This cannot be undone.`}
+          confirmLabel="Delete App"
+          loading={deleting}
+          onConfirm={handleDeleteApp}
+          onCancel={() => setConfirmDeleteOpen(false)}
+        />
+      )}
     </GlassCard>
   );
 }
-

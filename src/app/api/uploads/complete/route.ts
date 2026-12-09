@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { completeUploadSchema } from "@/lib/validations/schemas";
-import { getObjectBuffer } from "@/lib/storage";
+import { getObjectBuffer, validateReleaseUpload } from "@/lib/storage";
 import { publishAssetToGitHubRelease } from "@/lib/github";
 
 export async function POST(req: NextRequest) {
@@ -16,6 +16,24 @@ export async function POST(req: NextRequest) {
   }
 
   const data = parsed.data;
+  const releaseCheck = validateReleaseUpload({
+    fileName: data.fileName,
+    mimeType: data.mimeType,
+    sizeBytes: data.sizeBytes,
+  });
+  if (!releaseCheck.ok) {
+    return NextResponse.json({ error: releaseCheck.error }, { status: 400 });
+  }
+  if (releaseCheck.fileType !== data.fileType) {
+    return NextResponse.json(
+      { error: `File extension does not match declared type ${data.fileType}.` },
+      { status: 400 }
+    );
+  }
+  if (!data.storageKey.startsWith("private/")) {
+    return NextResponse.json({ error: "Invalid storage key." }, { status: 400 });
+  }
+
   const app = await prisma.app.findUnique({ where: { id: data.appId } });
   if (!app) return NextResponse.json({ error: "App not found" }, { status: 404 });
 
@@ -59,7 +77,7 @@ export async function POST(req: NextRequest) {
         versionName: data.versionName,
         releaseNotes: data.releaseNotes,
         fileName: data.fileName,
-        mimeType: data.mimeType,
+        mimeType: releaseCheck.normalizedMimeType,
         fileBuffer,
       });
 
@@ -87,8 +105,8 @@ export async function POST(req: NextRequest) {
     data: {
       versionId: version.id,
       fileName: data.fileName,
-      fileType: data.fileType,
-      mimeType: data.mimeType,
+      fileType: releaseCheck.fileType,
+      mimeType: releaseCheck.normalizedMimeType,
       sizeBytes: BigInt(data.sizeBytes),
       sha256: data.sha256.toLowerCase(),
       storageKey: data.storageKey,

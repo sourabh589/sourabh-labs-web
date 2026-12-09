@@ -5,6 +5,7 @@ import { UploadCloud, CheckCircle2, AlertTriangle, FileCode2 } from "lucide-reac
 import { GlassCard } from "@/components/glass/GlassCard";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { GlassToggle } from "@/components/glass/GlassToggle";
+import { validateReleaseUpload, type ReleaseFileType } from "@/lib/upload-rules";
 
 interface FileUploaderProps {
   appId: string;
@@ -20,30 +21,46 @@ async function computeSha256(file: File): Promise<string> {
     .join("");
 }
 
-function detectFileType(name: string): "APK" | "EXE" | "MSI" | "ZIP" {
-  const lower = name.toLowerCase();
-  if (lower.endsWith(".apk")) return "APK";
-  if (lower.endsWith(".msi")) return "MSI";
-  if (lower.endsWith(".zip")) return "ZIP";
-  return "EXE";
-}
-
 export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) {
   const [file, setFile] = useState<File | null>(null);
+  const [fileType, setFileType] = useState<ReleaseFileType | null>(null);
+  const [normalizedMime, setNormalizedMime] = useState("");
   const [sha256, setSha256] = useState("");
   const [versionName, setVersionName] = useState("");
   const [releaseNotes, setReleaseNotes] = useState("");
   const [syncToGitHub, setSyncToGitHub] = useState(true);
   const [publishNow, setPublishNow] = useState(true);
   const [progress, setProgress] = useState(0);
-  const [status, setStatus] = useState<"idle" | "hashing" | "uploading" | "syncing" | "done" | "error">("idle");
+  const [status, setStatus] = useState<
+    "idle" | "hashing" | "uploading" | "syncing" | "done" | "error"
+  >("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [githubWarning, setGithubWarning] = useState<string | null>(null);
 
   async function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0];
     if (!selected) return;
+
+    const validation = validateReleaseUpload({
+      fileName: selected.name,
+      mimeType: selected.type,
+      sizeBytes: selected.size,
+    });
+
+    if (!validation.ok) {
+      setFile(null);
+      setFileType(null);
+      setNormalizedMime("");
+      setSha256("");
+      setStatus("error");
+      setMessage(validation.error);
+      e.target.value = "";
+      return;
+    }
+
     setFile(selected);
+    setFileType(validation.fileType);
+    setNormalizedMime(validation.normalizedMimeType);
     setStatus("hashing");
     setGithubWarning(null);
     setMessage(null);
@@ -53,38 +70,44 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
   }
 
   async function handleUpload() {
-    if (!file || !versionName || !releaseNotes || !sha256) return;
+    if (!file || !fileType || !versionName || !releaseNotes || !sha256) return;
     try {
       setStatus("uploading");
       setProgress(0);
       setMessage(null);
       setGithubWarning(null);
 
-      const mimeType =
-        file.type ||
-        (file.name.endsWith(".apk")
-          ? "application/vnd.android.package-archive"
-          : "application/octet-stream");
-
       const presignRes = await fetch("/api/uploads/presign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           appSlug,
-          versionName,
+          versionName: versionName.trim(),
           fileName: file.name,
-          mimeType,
+          mimeType: normalizedMime,
           sizeBytes: file.size,
           kind: "BINARY",
         }),
       });
-      if (!presignRes.ok) throw new Error("Failed to get signed upload URL.");
-      const { uploadUrl, storageKey } = await presignRes.json();
+      const presignData = await presignRes.json();
+      if (!presignRes.ok) {
+        throw new Error(
+          typeof presignData.error === "string"
+            ? presignData.error
+            : "Failed to get signed upload URL."
+        );
+      }
+
+      const { uploadUrl, storageKey, contentType } = presignData as {
+        uploadUrl: string;
+        storageKey: string;
+        contentType: string;
+      };
 
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("PUT", uploadUrl);
-        xhr.setRequestHeader("Content-Type", mimeType);
+        xhr.setRequestHeader("Content-Type", contentType || normalizedMime);
         xhr.upload.onprogress = (ev) => {
           if (ev.lengthComputable) setProgress(Math.round((ev.loaded / ev.total) * 100));
         };
@@ -99,11 +122,11 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           appId,
-          versionName,
+          versionName: versionName.trim(),
           releaseNotes,
           fileName: file.name,
-          fileType: detectFileType(file.name),
-          mimeType,
+          fileType,
+          mimeType: contentType || normalizedMime,
           sizeBytes: file.size,
           sha256,
           storageKey,
@@ -113,13 +136,19 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
       });
 
       const result = await completeRes.json();
-      if (!completeRes.ok) throw new Error(result.error || "Failed to finalize release.");
+      if (!completeRes.ok) {
+        throw new Error(
+          typeof result.error === "string" ? result.error : "Failed to finalize release."
+        );
+      }
 
       if (result.githubError) {
-        setGithubWarning(`Saved to R2 storage, but GitHub Release sync failed: ${result.githubError}`);
+        setGithubWarning(
+          `Saved to R2 storage, but GitHub Release sync failed: ${result.githubError}`
+        );
       }
       setStatus("done");
-      setMessage(`Release v${versionName} uploaded successfully.`);
+      setMessage(`Release v${versionName.trim()} uploaded successfully.`);
       onUploaded?.();
     } catch (err) {
       setStatus("error");
@@ -130,8 +159,12 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
   return (
     <GlassCard className="p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-lg font-bold text-forest">Upload Release Binary (APK / EXE)</h3>
-        <span className="text-xs font-mono text-forest/75">R2 Storage + GitHub Release</span>
+        <h3 className="font-display text-lg font-bold text-forest">
+          Upload Release Binary (APK / EXE / MSI)
+        </h3>
+        <span className="text-xs font-mono text-forest/75">
+          APK max 250 MB · EXE/MSI max 500 MB
+        </span>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -143,8 +176,13 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
         />
         <label className="glass-input flex cursor-pointer items-center justify-center gap-2 text-center font-medium">
           <UploadCloud className="h-4 w-4 text-burnt" />
-          <span className="truncate">{file ? file.name : "Select APK, EXE, MSI, or ZIP"}</span>
-          <input type="file" accept=".apk,.exe,.msi,.zip" onChange={handleFileSelect} className="hidden" />
+          <span className="truncate">{file ? file.name : "Select APK, EXE, or MSI"}</span>
+          <input
+            type="file"
+            accept=".apk,.exe,.msi"
+            onChange={handleFileSelect}
+            className="hidden"
+          />
         </label>
       </div>
 
@@ -153,7 +191,9 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
           <div className="flex items-center gap-2 font-semibold text-forest">
             <FileCode2 className="h-4 w-4 text-olive" />
             <span>{file.name}</span>
-            <span className="ml-auto font-mono">{(file.size / (1024 * 1024)).toFixed(2)} MB</span>
+            <span className="ml-auto font-mono">
+              {(file.size / (1024 * 1024)).toFixed(2)} MB
+            </span>
           </div>
           <p className="font-mono break-all text-forest/80">
             SHA-256: {status === "hashing" ? "Calculating..." : sha256}
@@ -170,8 +210,16 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
       />
 
       <div className="flex flex-wrap gap-6">
-        <GlassToggle checked={publishNow} onChange={setPublishNow} label="Publish immediately" />
-        <GlassToggle checked={syncToGitHub} onChange={setSyncToGitHub} label="Publish to GitHub Release" />
+        <GlassToggle
+          checked={publishNow}
+          onChange={setPublishNow}
+          label="Publish immediately"
+        />
+        <GlassToggle
+          checked={syncToGitHub}
+          onChange={setSyncToGitHub}
+          label="Publish to GitHub Release"
+        />
       </div>
 
       {(status === "uploading" || status === "syncing") && (
@@ -183,14 +231,25 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
             />
           </div>
           <p className="text-xs text-forest/80">
-            {status === "syncing" ? "Syncing asset to GitHub Release..." : `Uploading to R2... ${progress}%`}
+            {status === "syncing"
+              ? "Syncing asset to GitHub Release..."
+              : `Uploading to R2... ${progress}%`}
           </p>
         </div>
       )}
 
       {message && (
-        <p className={`flex items-center gap-2 text-sm font-semibold ${status === "error" ? "text-burnt-700" : "text-olive"}`}>
-          <CheckCircle2 className="h-4 w-4 shrink-0" /> {message}
+        <p
+          className={`flex items-center gap-2 text-sm font-semibold ${
+            status === "error" ? "text-burnt-700" : "text-olive"
+          }`}
+        >
+          {status === "error" ? (
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          )}
+          {message}
         </p>
       )}
 
@@ -204,7 +263,15 @@ export function FileUploader({ appId, appSlug, onUploaded }: FileUploaderProps) 
       <GlassButton
         variant="cta"
         onClick={handleUpload}
-        disabled={!file || !versionName || !releaseNotes || status === "uploading" || status === "syncing" || status === "hashing"}
+        disabled={
+          !file ||
+          !fileType ||
+          !versionName ||
+          !releaseNotes ||
+          status === "uploading" ||
+          status === "syncing" ||
+          status === "hashing"
+        }
       >
         <UploadCloud className="h-4 w-4" /> Upload &amp; Publish Version
       </GlassButton>

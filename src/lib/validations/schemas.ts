@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_WINDOWS_INSTALLER_BYTES } from "@/lib/upload-rules";
 
 export const appSchema = z.object({
   name: z.string().min(2).max(80),
@@ -21,23 +22,35 @@ export const appSchema = z.object({
 });
 
 export const presignSchema = z.object({
-  appSlug: z.string().min(2).max(80),
-  versionName: z.string().min(1).max(32),
+  appSlug: z
+    .string()
+    .min(2)
+    .max(80)
+    .regex(/^[a-z0-9-]+$/, "Invalid app slug"),
+  versionName: z
+    .string()
+    .min(1)
+    .max(32)
+    .regex(/^[a-zA-Z0-9._-]+$/, "Invalid version name"),
   fileName: z.string().min(3).max(160),
-  mimeType: z.string().min(3),
-  sizeBytes: z.number().int().positive().max(500 * 1024 * 1024),
+  mimeType: z.string().max(120).optional().default(""),
+  sizeBytes: z.number().int().positive().max(MAX_WINDOWS_INSTALLER_BYTES),
   kind: z.enum(["BINARY", "IMAGE"]),
 });
 
 export const completeUploadSchema = z.object({
   appId: z.string().cuid(),
-  versionName: z.string().min(1).max(32),
+  versionName: z
+    .string()
+    .min(1)
+    .max(32)
+    .regex(/^[a-zA-Z0-9._-]+$/, "Invalid version name"),
   versionCode: z.number().int().positive().optional(),
   releaseNotes: z.string().min(4).max(10000),
   fileName: z.string().min(3).max(160),
-  fileType: z.enum(["APK", "EXE", "MSI", "ZIP"]),
+  fileType: z.enum(["APK", "EXE", "MSI"]),
   mimeType: z.string().min(3),
-  sizeBytes: z.number().int().positive(),
+  sizeBytes: z.number().int().positive().max(MAX_WINDOWS_INSTALLER_BYTES),
   sha256: z.string().regex(/^[a-f0-9]{64}$/i, "Invalid SHA-256 checksum"),
   storageKey: z.string().min(5),
   publishNow: z.boolean().default(true),

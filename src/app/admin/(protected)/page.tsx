@@ -1,8 +1,11 @@
 import { prisma } from "@/lib/prisma";
+import { requireAdminOrRedirect } from "@/lib/auth";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { DownloadsChart } from "@/components/admin/DownloadsChart";
 
 export default async function AdminDashboardPage() {
+  await requireAdminOrRedirect();
+
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   const [totalApps, downloadAgg, unreadMessages, recentMessages, recentEvents] =
