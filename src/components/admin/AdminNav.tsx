@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AppWindow,
   ExternalLink,
+  FileText,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -23,6 +24,7 @@ const navItems = [
   { href: "/admin/apps", label: "Apps & Files", icon: AppWindow },
   { href: "/admin/roadmap", label: "Roadmap", icon: Map },
   { href: "/admin/messages", label: "Messages", icon: Mail },
+  { href: "/admin/pages", label: "Pages", icon: FileText },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 

@@ -257,3 +257,13 @@ model SiteSetting {
 
   @@map("settings")
 }
+
+model PageContent {
+  slug      String   @id
+  title     String
+  subtitle  String?
+  body      String   @db.Text
+  updatedAt DateTime @updatedAt
+
+  @@map("page_contents")
+}
