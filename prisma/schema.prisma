@@ -57,6 +57,8 @@ model User {
   role             Role     @default(ADMIN)
   twoFactorEnabled Boolean  @default(false)
   twoFactorSecret  String?
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

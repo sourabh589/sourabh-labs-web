@@ -3,11 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AppWindow,
   ExternalLink,
   LayoutDashboard,
+  LogOut,
   Mail,
   Map,
   Menu,
@@ -27,10 +29,16 @@ const navItems = [
 export function AdminNav() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   function isActive(href: string) {
     if (href === "/admin") return pathname === "/admin";
     return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
+  async function handleLogout() {
+    setSigningOut(true);
+    await signOut({ callbackUrl: "/admin/login" });
   }
 
   const activeItem = navItems.find((item) => isActive(item.href)) ?? navItems[0];
@@ -90,7 +98,7 @@ export function AdminNav() {
                     </Link>
                   );
                 })}
-                <div className="pt-2 mt-2 border-t border-forest/12">
+                <div className="pt-2 mt-2 border-t border-forest/12 space-y-1.5">
                   <Link
                     href="/"
                     onClick={() => setMobileOpen(false)}
@@ -99,6 +107,15 @@ export function AdminNav() {
                     <span>View Live Site</span>
                     <ExternalLink className="h-3.5 w-3.5" />
                   </Link>
+                  <button
+                    type="button"
+                    disabled={signingOut}
+                    onClick={handleLogout}
+                    className="flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-xs font-bold text-burnt-700 hover:bg-burnt/12 disabled:opacity-60"
+                  >
+                    <span>{signingOut ? "Signing out..." : "Log Out"}</span>
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             </motion.nav>
@@ -131,10 +148,19 @@ export function AdminNav() {
           </nav>
         </div>
 
-        <div className="flex items-center justify-between pt-6 border-t border-forest/15">
-          <Link href="/" className="text-xs font-bold text-olive link-underline">
+        <div className="space-y-3 pt-6 border-t border-forest/15">
+          <Link href="/" className="block text-xs font-bold text-olive link-underline">
             View Live Site →
           </Link>
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={handleLogout}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-burnt/30 bg-burnt/10 px-3.5 py-2 text-xs font-bold text-burnt-700 hover:bg-burnt/20 transition-colors disabled:opacity-60"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            {signingOut ? "Signing out..." : "Log Out"}
+          </button>
         </div>
       </aside>
     </>

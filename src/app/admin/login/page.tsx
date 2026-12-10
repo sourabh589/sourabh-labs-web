@@ -23,24 +23,33 @@ export default function AdminLoginPage() {
     setLoading(true);
     setError(null);
 
-    const res = await signIn("credentials", {
-      email,
-      password,
-      totpCode: needs2FA ? totpCode : undefined,
-      redirect: false,
-    });
+    try {
+      const res = await signIn("credentials", {
+        email,
+        password,
+        totpCode: needs2FA ? totpCode : undefined,
+        redirect: false,
+      });
 
-    setLoading(false);
-    if (res?.error === "2FA_REQUIRED") {
-      setNeeds2FA(true);
-      return;
+      setLoading(false);
+      if (res?.code === "2FA_REQUIRED" || res?.error === "2FA_REQUIRED") {
+        setNeeds2FA(true);
+        return;
+      }
+      if (res?.code === "TOO_MANY_ATTEMPTS" || res?.error === "TOO_MANY_ATTEMPTS") {
+        setError("Too many failed login attempts. Please wait 5 minutes and try again.");
+        return;
+      }
+      if (res?.error) {
+        setError("Invalid email, password, or verification code.");
+        return;
+      }
+      router.push("/admin");
+      router.refresh();
+    } catch {
+      setLoading(false);
+      setError("Too many login attempts or network error. Please try again shortly.");
     }
-    if (res?.error) {
-      setError("Invalid credentials or verification code.");
-      return;
-    }
-    router.push("/admin");
-    router.refresh();
   }
 
   return (
@@ -63,6 +72,7 @@ export default function AdminLoginPage() {
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="glass-input"
@@ -77,6 +87,7 @@ export default function AdminLoginPage() {
             <input
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="glass-input"
@@ -92,6 +103,7 @@ export default function AdminLoginPage() {
               <input
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 maxLength={6}
                 required
                 value={totpCode}

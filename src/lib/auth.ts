@@ -13,10 +13,15 @@ const loginSchema = z.object({
   totpCode: z.string().optional(),
 });
 
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
+export const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: {
     strategy: "jwt",
     maxAge: 60 * 60 * 12,
+    updateAge: 60 * 5,
   },
   pages: {
     signIn: "/admin/login",
@@ -51,18 +56,58 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
         if (!user || user.role !== "ADMIN") return null;
 
+        if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+          throw new Error("TOO_MANY_ATTEMPTS");
+        }
+
         const validPassword = await argon2.verify(
           user.passwordHash,
           parsed.data.password
         );
-        if (!validPassword) return null;
+
+        if (!validPassword) {
+          const nextFailed = user.failedLoginCount + 1;
+          const shouldLock = nextFailed >= MAX_FAILED_ATTEMPTS;
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              failedLoginCount: shouldLock ? 0 : nextFailed,
+              lockedUntil: shouldLock ? new Date(Date.now() + LOCKOUT_MS) : null,
+            },
+          });
+          if (shouldLock) {
+            throw new Error("TOO_MANY_ATTEMPTS");
+          }
+          return null;
+        }
 
         if (user.twoFactorEnabled && user.twoFactorSecret) {
           const code = parsed.data.totpCode?.trim();
           if (!code) throw new Error("2FA_REQUIRED");
           const secret = decryptSecret(user.twoFactorSecret);
           const validTotp = authenticator.verify({ token: code, secret });
-          if (!validTotp) throw new Error("INVALID_2FA");
+          if (!validTotp) {
+            const nextFailed = user.failedLoginCount + 1;
+            const shouldLock = nextFailed >= MAX_FAILED_ATTEMPTS;
+            await prisma.user.update({
+              where: { id: user.id },
+              data: {
+                failedLoginCount: shouldLock ? 0 : nextFailed,
+                lockedUntil: shouldLock ? new Date(Date.now() + LOCKOUT_MS) : null,
+              },
+            });
+            if (shouldLock) {
+              throw new Error("TOO_MANY_ATTEMPTS");
+            }
+            throw new Error("INVALID_2FA");
+          }
+        }
+
+        if (user.failedLoginCount > 0 || user.lockedUntil) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { failedLoginCount: 0, lockedUntil: null },
+          });
         }
 
         return {
@@ -76,13 +121,29 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     jwt({ token, user }) {
+      const now = Date.now();
       if (user) {
         token.id = user.id;
         token.role = (user as { role: string }).role;
+        token.lastActiveAt = now;
+        token.expired = false;
+        return token;
+      }
+
+      const lastActive =
+        typeof token.lastActiveAt === "number" ? token.lastActiveAt : now;
+      if (now - lastActive > INACTIVITY_TIMEOUT_MS) {
+        token.expired = true;
+      } else {
+        token.lastActiveAt = now;
+        token.expired = false;
       }
       return token;
     },
     session({ session, token }) {
+      if (token.expired) {
+        (session as { expired?: boolean }).expired = true;
+      }
       if (session.user) {
         session.user.id = token.id as string;
         (session.user as { role?: string }).role = token.role as string;
@@ -94,8 +155,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
 export async function requireAdmin() {
   const session = await auth();
+  const isExpired = Boolean((session as { expired?: boolean } | null)?.expired);
   const role = (session?.user as { role?: string } | undefined)?.role;
-  if (!session?.user || role !== "ADMIN") {
+  if (!session?.user || role !== "ADMIN" || isExpired) {
     return null;
   }
   return session;
