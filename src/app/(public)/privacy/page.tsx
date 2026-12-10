@@ -56,13 +56,20 @@ const sections = [
     ),
   },
   {
-    title: "4. Bot protection & third-party infrastructure",
+    title: "4. Where data is stored & third-party infrastructure",
     body: (
       <>
-        The site is hosted on Vercel and routed through Cloudflare. Forms may use Cloudflare
-        Turnstile to block automated spam. Release binaries are served via Cloudflare R2 signed
-        links, and source repositories are hosted on GitHub. These providers process standard
-        network metadata needed to deliver the site securely under their own privacy policies.
+        <strong>Database storage:</strong> Contact form submissions, roadmap upvote counts, and
+        aggregate download records are stored securely in a managed{" "}
+        <strong>Neon PostgreSQL</strong> database hosted in Singapore (AWS{" "}
+        <code className="font-mono text-xs">ap-southeast-1</code>) over encrypted TLS connections.
+        <br />
+        <br />
+        <strong>Hosting, security &amp; downloads:</strong> The site is hosted on Vercel and
+        routed through Cloudflare. Forms may use Cloudflare Turnstile to block automated spam.
+        Release binaries are served via Cloudflare R2 signed links, and source repositories are
+        hosted on GitHub. These providers process standard network metadata needed to deliver the
+        site securely under their own privacy policies.
       </>
     ),
   },
