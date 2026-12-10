@@ -9,7 +9,7 @@ export default async function AdminSettingsPage() {
   const [settings, user] = await Promise.all([
     prisma.siteSetting.findUnique({ where: { id: "default" } }),
     prisma.user.findUnique({
-      where: { id: session.user.id },
+      where: { id: (session.user?.id ?? "") },
       select: { twoFactorEnabled: true },
     }),
   ]);
