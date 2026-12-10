@@ -27,7 +27,7 @@ export default function AdminLoginPage() {
       const res = await signIn("credentials", {
         email,
         password,
-        totpCode: needs2FA ? totpCode : undefined,
+        totpCode: needs2FA ? totpCode : "",
         redirect: false,
       });
 

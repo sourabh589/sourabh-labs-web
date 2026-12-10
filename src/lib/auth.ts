@@ -1,4 +1,4 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import argon2 from "argon2";
 import { authenticator } from "otplib";
@@ -6,6 +6,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret } from "@/lib/crypto";
+
+class TwoFactorRequiredError extends CredentialsSignin {
+  code = "2FA_REQUIRED";
+}
+
+class TooManyAttemptsError extends CredentialsSignin {
+  code = "TOO_MANY_ATTEMPTS";
+}
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -57,7 +65,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user || user.role !== "ADMIN") return null;
 
         if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
-          throw new Error("TOO_MANY_ATTEMPTS");
+          throw new TooManyAttemptsError();
         }
 
         const validPassword = await argon2.verify(
@@ -76,14 +84,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             },
           });
           if (shouldLock) {
-            throw new Error("TOO_MANY_ATTEMPTS");
+            throw new TooManyAttemptsError();
           }
           return null;
         }
 
         if (user.twoFactorEnabled && user.twoFactorSecret) {
           const code = parsed.data.totpCode?.trim();
-          if (!code) throw new Error("2FA_REQUIRED");
+          if (!code || code === "undefined") {
+            throw new TwoFactorRequiredError();
+          }
           const secret = decryptSecret(user.twoFactorSecret);
           const validTotp = authenticator.verify({ token: code, secret });
           if (!validTotp) {
@@ -97,9 +107,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               },
             });
             if (shouldLock) {
-              throw new Error("TOO_MANY_ATTEMPTS");
+              throw new TooManyAttemptsError();
             }
-            throw new Error("INVALID_2FA");
+            return null;
           }
         }
 
